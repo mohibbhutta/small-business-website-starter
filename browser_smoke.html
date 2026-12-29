@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Fieldwork browser smoke test</title></head>
+<body>
+<pre id="result">RUNNING</pre>
+<script>
+'use strict';
+const log = [];
+function ok(condition, description) {
+  if (!condition) throw new Error(description);
+  log.push('PASS: ' + description);
+}
+function frame(width) {
+  return new Promise((resolve, reject) => {
+    const iframe = document.createElement('iframe');
+    iframe.width = width; iframe.height = 900;
+    iframe.src = './index.html';
+    iframe.addEventListener('load', () => resolve(iframe), {once:true});
+    iframe.addEventListener('error', reject, {once:true});
+    document.body.append(iframe);
+  });
+}
+(async () => {
+  try {
+    const desktop = await frame(1120);
+    let d = desktop.contentDocument, w = desktop.contentWindow;
+    ok(d.title.includes('Fieldwork Studio'), 'production document loaded');
+    ok(d.documentElement.scrollWidth <= 1120, 'desktop has no horizontal overflow');
+    ok(!d.querySelector('#main-nav').hidden && d.querySelector('.menu-toggle').hidden, 'desktop navigation visible');
+    d.querySelector('[data-filter="brand"]').click();
+    ok(d.querySelector('[data-category="web"]').hidden, 'filter hides unmatched project');
+    ok(!d.querySelector('[data-category="brand"]').hidden, 'filter retains matched project');
+    ok(d.querySelector('[data-filter="brand"]').getAttribute('aria-pressed')==='true', 'filter accessibility state updated');
+    d.querySelector('[data-filter="all"]').click();
+    ok([...d.querySelectorAll('.project-card')].every(c => !c.hidden), 'all projects restored');
+    const theme = d.querySelector('#theme');
+    theme.value = 'dark'; theme.dispatchEvent(new w.Event('change'));
+    ok(d.documentElement.dataset.theme==='dark', 'dark theme selected');
+    ok(w.getComputedStyle(d.documentElement).colorScheme==='dark', 'dark palette effective');
+    theme.value = 'light'; theme.dispatchEvent(new w.Event('change'));
+    ok(w.getComputedStyle(d.documentElement).colorScheme==='light', 'light palette effective');
+    d.querySelector('[data-service="Brand refresh"]').click();
+    ok(d.querySelector('#service').value==='Brand refresh', 'service CTA preselects inquiry option');
+    d.querySelector('#name').value = 'Alex';
+    d.querySelector('#email').value = 'alex@example.com';
+    d.querySelector('#message').value = 'A refreshed brand for a practice project.';
+    d.querySelector('#inquiry-form').requestSubmit();
+    ok(!d.querySelector('#draft-panel').hidden, 'valid inquiry creates local draft');
+    ok(d.querySelector('#draft').value.includes('Service: Brand refresh'), 'draft includes selected service');
+    ok(d.querySelector('#form-status').textContent.includes('Nothing has been sent'), 'draft status accurately describes local behavior');
+    d.querySelector('#message').dispatchEvent(new w.Event('input', {bubbles:true}));
+    ok(d.querySelector('#draft-panel').hidden, 'editing content invalidates stale draft');
+    const mobile = await frame(360);
+    d = mobile.contentDocument; w = mobile.contentWindow;
+    ok(d.documentElement.scrollWidth <= 360, 'mobile has no horizontal overflow');
+    ok(d.querySelector('#main-nav').hidden && !d.querySelector('.menu-toggle').hidden, 'mobile navigation initially collapsed');
+    ok(d.documentElement.dataset.theme==='light', 'theme preference persists across page loads');
+    d.querySelector('.menu-toggle').click();
+    ok(!d.querySelector('#main-nav').hidden && d.querySelector('.menu-toggle').getAttribute('aria-expanded')==='true', 'mobile menu opens with matching ARIA');
+    d.dispatchEvent(new w.KeyboardEvent('keydown', {key:'Escape',bubbles:true}));
+    ok(d.querySelector('#main-nav').hidden && d.querySelector('.menu-toggle').getAttribute('aria-expanded')==='false', 'Escape closes mobile navigation');
+    d.querySelector('#theme').value='system'; d.querySelector('#theme').dispatchEvent(new w.Event('change'));
+    ok(d.documentElement.dataset.theme==='system', 'system preference restored');
+    document.querySelector('#result').textContent = log.join('\n') + '\nPASS: browser smoke complete (' + log.length + ' checks)';
+  } catch (error) {
+    document.querySelector('#result').textContent=log.join('\n')+'\nFAIL: '+error.message;
+  }
+})();
+</script>
+</body></html>
